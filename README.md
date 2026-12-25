@@ -1,6 +1,6 @@
 # Autora
 
-A car rental platform with a Spring Boot backend and a Flutter app. I built both alone, from the database to the screens. A friend drew the first Figma mockups.
+A car rental platform with a Spring Boot backend and a Flutter app.
 
 One app serves four kinds of people:
 
