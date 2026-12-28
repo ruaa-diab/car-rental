@@ -9,10 +9,12 @@ import com.autora.rental.payment.Payment;
 import com.autora.rental.payment.PaymentMethod;
 import com.autora.rental.payment.PaymentRepository;
 import com.autora.rental.payment.PaymentStatus;
+import com.autora.rental.user.Role;
 import com.autora.rental.user.User;
 import com.autora.rental.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,17 +62,30 @@ public class BookingService {
                 .orElseThrow(() -> new RuntimeException("Booking not found"));
     }
 
+    // Customers can only open their own bookings, staff can open all of them
+    public void checkAccess(Booking booking, User user) {
+        if (user.getRole() == Role.USER && !booking.getUser().getId().equals(user.getId())) {
+            throw new AccessDeniedException("This booking belongs to another customer");
+        }
+    }
+
     // Check car availability for dates
     public boolean isCarAvailable(Long carId, LocalDate startDate, LocalDate endDate) {
         Car car = carRepository.findById(carId)
                 .orElseThrow(() -> new RuntimeException("Car not found"));
 
-        if (!car.isAvailable()) {
+        if (!car.isActive()) {
             return false;
         }
 
+        // For today, there must be a car that is not out right now
+        if (!startDate.isAfter(LocalDate.now()) && car.getAvailableQuantity() <= 0) {
+            return false;
+        }
+
+        // Compare with all the cars we have, the overlapping bookings are already counted here
         List<Booking> overlappingBookings = bookingRepository.findOverlappingBookings(carId, startDate, endDate);
-        return overlappingBookings.size() < car.getAvailableQuantity();
+        return overlappingBookings.size() < car.getTotalQuantity();
     }
 
     // Create booking with payment
@@ -80,13 +95,18 @@ public class BookingService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        // Validate car
-        Car car = carRepository.findById(request.getCarId())
+        // Validate dates
+        if (request.getReturnDate().isBefore(request.getPickupDate())) {
+            throw new RuntimeException("Return date can't be before pickup date");
+        }
+
+        // Validate car, the row stays locked until this booking is saved
+        Car car = carRepository.findByIdForUpdate(request.getCarId())
                 .orElseThrow(() -> new RuntimeException("Car not found"));
 
         // Check availability
         if (!isCarAvailable(request.getCarId(), request.getPickupDate(), request.getReturnDate())) {
-            throw new RuntimeException("Car is not available for selected dates");
+            throw new CarNotAvailableException("Car is not available for selected dates");
         }
 
         // Validate branches
@@ -118,10 +138,6 @@ public class BookingService {
         // Process payment
         Payment payment = processPayment(savedBooking, request);
         savedBooking.setPayment(payment);
-
-        // Decrement car quantity
-        car.decrementQuantity();
-        carRepository.save(car);
 
         // Send notification
         notificationService.sendBookingConfirmation(user, savedBooking.getBookingNumber(), car.getName());
@@ -159,11 +175,6 @@ public class BookingService {
         booking.setCancelledAt(LocalDateTime.now());
         booking.setCancellationReason(reason);
 
-        // Increment car quantity
-        Car car = booking.getCar();
-        car.incrementQuantity();
-        carRepository.save(car);
-
         // Process refund (mock)
         Payment payment = booking.getPayment();
         if (payment != null) {
@@ -185,14 +196,7 @@ public class BookingService {
     public void updateBookingStatuses() {
         LocalDate today = LocalDate.now();
 
-        // Activate bookings where pickup date is today
-        List<Booking> toActivate = bookingRepository.findBookingsToActivate(today);
-        for (Booking booking : toActivate) {
-            booking.setStatus(BookingStatus.ACTIVE);
-            bookingRepository.save(booking);
-        }
-
-        // Complete bookings where return date has passed
+        // Complete bookings where return date has passed (first, so the car is back before the next customer)
         List<Booking> toComplete = bookingRepository.findBookingsToComplete(today);
         for (Booking booking : toComplete) {
             booking.setStatus(BookingStatus.COMPLETED);
@@ -204,6 +208,19 @@ public class BookingService {
 
             // Send notification
             notificationService.sendBookingCompleted(booking.getUser(), booking.getBookingNumber());
+
+            bookingRepository.save(booking);
+        }
+
+        // Activate bookings where pickup date is today
+        List<Booking> toActivate = bookingRepository.findBookingsToActivate(today);
+        for (Booking booking : toActivate) {
+            booking.setStatus(BookingStatus.ACTIVE);
+
+            // Decrement car quantity, the car leaves today
+            Car car = booking.getCar();
+            car.decrementQuantity();
+            carRepository.save(car);
 
             bookingRepository.save(booking);
         }

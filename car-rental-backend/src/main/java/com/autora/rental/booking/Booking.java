@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 @Data
 @Builder
@@ -106,7 +107,8 @@ public class Booking {
     }
 
     private String generateBookingNumber() {
-        return "BK" + System.currentTimeMillis();
+        // The time alone is not enough, two bookings can be saved in the same millisecond
+        return "BK" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
     }
 
     public void calculateTotalDays() {

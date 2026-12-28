@@ -26,15 +26,30 @@ stateDiagram-v2
   Completed --> [*]
 ```
 
-Before saving a booking, the backend looks for others on the same car whose dates overlap. If every car of that model is taken for those days, the booking is refused. The price comes from the car's daily rate and the number of days, and it's stored with the booking, so changing a car's price later doesn't change old bookings.
+Before saving a booking, the backend looks for others on the same car whose dates overlap. If every car of that model is taken for those days, the booking is refused with a 409.
 
-A job runs every night at midnight. It starts the bookings whose pickup day has come, closes the ones that ended, puts those cars back and notifies the customer.
+The price comes from the car's daily rate and the number of days, and it's stored with the booking, so changing a car's price later doesn't change old bookings.
+
+A job runs every night at midnight. It closes the bookings that ended, puts those cars back and notifies the customer, then starts the bookings whose pickup day has come.
 
 Payments are simulated. No card is ever charged, and only the last four digits are stored.
 
+## Two people, one car
+
+Two customers can press Book for the last car at the same moment. The backend locks the car's row while it checks the dates and saves, so requests for the same car wait for each other. In a test with 50 customers booking the last car together, one gets it and the other 49 are refused. Bookings for other cars don't wait.
+
+Availability is checked by dates, so a car booked for next month can still be rented today.
+
+The tests are in `BookingServiceTest` and run on a real PostgreSQL. You don't need to install one for them:
+
+```bash
+cd car-rental-backend
+mvn test
+```
+
 ## Security
 
-Login returns a JWT that the app sends with every request. Tokens are also saved in the database, so logging out really ends the session instead of waiting for the token to expire. Roles are checked on the endpoints themselves, for example only managers and admins can open the reports.
+Login returns a JWT that the app sends with every request. Tokens are also saved in the database, so logging out really ends the session instead of waiting for the token to expire. Roles are checked on the endpoints themselves, for example only managers and admins can open the reports. Customers can only open and cancel their own bookings, and nobody can touch another person's notifications.
 
 ## Built with
 
@@ -59,7 +74,7 @@ cd car-rental-backend
 mvn spring-boot:run
 ```
 
-It runs on http://localhost:9090. The first start adds sample cars, branches and one account per role, so there's something to look at. The accounts are in `config/DataInitializer.java`, and they're only meant for your own machine.
+It runs on http://localhost:9090. The first start adds sample cars, branches and accounts for a customer, employees and managers, so there's something to look at. The accounts are in `config/DataInitializer.java`, and they're only meant for your own machine.
 
 **App**
 
@@ -90,6 +105,6 @@ rental_app_customer_UI/lib/
 
 ## What I'd add next
 
-- Automated tests, starting with the overlap check
+- Tests for the inspections and the reports
 - Docker Compose, so the backend and database start with one command
 - A real payment provider in test mode

@@ -2,6 +2,7 @@ package com.autora.rental.notification;
 
 import com.autora.rental.user.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,9 +31,8 @@ public class NotificationService {
 
     // Mark notification as read
     @Transactional
-    public Notification markAsRead(Long notificationId) {
-        Notification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new RuntimeException("Notification not found"));
+    public Notification markAsRead(Long notificationId, Long userId) {
+        Notification notification = getOwnNotification(notificationId, userId);
         notification.markAsRead();
         return notificationRepository.save(notification);
     }
@@ -102,7 +102,17 @@ public class NotificationService {
 
     // Delete notification
     @Transactional
-    public void deleteNotification(Long notificationId) {
-        notificationRepository.deleteById(notificationId);
+    public void deleteNotification(Long notificationId, Long userId) {
+        notificationRepository.delete(getOwnNotification(notificationId, userId));
+    }
+
+    // Users can only change their own notifications
+    private Notification getOwnNotification(Long notificationId, Long userId) {
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new RuntimeException("Notification not found"));
+        if (!notification.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("This notification belongs to another user");
+        }
+        return notification;
     }
 }

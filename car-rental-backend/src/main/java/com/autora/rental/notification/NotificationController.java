@@ -38,8 +38,8 @@ public class NotificationController {
 
     // Mark notification as read
     @PutMapping("/{id}/read")
-    public ResponseEntity<Notification> markAsRead(@PathVariable Long id) {
-        return ResponseEntity.ok(notificationService.markAsRead(id));
+    public ResponseEntity<Notification> markAsRead(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        return ResponseEntity.ok(notificationService.markAsRead(id, user.getId()));
     }
 
     // Mark all as read
@@ -51,8 +51,8 @@ public class NotificationController {
 
     // Delete notification
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteNotification(@PathVariable Long id) {
-        notificationService.deleteNotification(id);
+    public ResponseEntity<?> deleteNotification(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        notificationService.deleteNotification(id, user.getId());
         return ResponseEntity.ok(Map.of("message", "Notification deleted"));
     }
 }

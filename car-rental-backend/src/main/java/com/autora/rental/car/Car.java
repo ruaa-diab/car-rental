@@ -135,7 +135,7 @@ public class Car {
         return isActive && availableQuantity > 0;
     }
 
-    // Decrement available quantity when booking
+    // Decrement available quantity on pickup day
     public boolean decrementQuantity() {
         if (availableQuantity > 0) {
             availableQuantity--;
@@ -144,7 +144,7 @@ public class Car {
         return false;
     }
 
-    // Increment available quantity when booking is completed/cancelled
+    // Increment available quantity when booking is completed
     public void incrementQuantity() {
         if (availableQuantity < totalQuantity) {
             availableQuantity++;
